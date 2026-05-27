@@ -1,0 +1,125 @@
+--[[
+    EraFox MM2 Trade Steal (Ghost Accept)
+    Функция: заморозка вашего клиента, чтобы оппонент отдал скины, а вы свои не потеряли.
+    Работает через перехват FireServer у всех RemoteEvent.
+    Автор: @erafox
+--]]
+
+local Players = game:GetService("Players")
+local Player = Players.LocalPlayer
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local PlayerGui = Player:WaitForChild("PlayerGui")
+
+-- Глобальный флаг заморозки
+getgenv().EraFox_FreezeActive = false
+
+-- Поиск всех RemoteEvent в ReplicatedStorage (обычно там лежат)
+local remotes = {}
+local function collectRemotes(parent)
+    for _, child in ipairs(parent:GetChildren()) do
+        if child:IsA("RemoteEvent") then
+            table.insert(remotes, child)
+        elseif child:IsA("RemoteFunction") then
+            table.insert(remotes, child)
+        else
+            collectRemotes(child)
+        end
+    end
+end
+collectRemotes(ReplicatedStorage)
+
+-- Перехватчики
+local originalFireServer = {}
+local originalInvokeServer = {}
+
+local function applyFreezeToRemote(remote)
+    if remote:IsA("RemoteEvent") and not originalFireServer[remote] then
+        originalFireServer[remote] = remote.FireServer
+        remote.FireServer = function(self, ...)
+            if getgenv().EraFox_FreezeActive then
+                warn("[EraFox] Блокировка FireServer на", remote.Name, ...)
+                return nil
+            end
+            return originalFireServer[remote](self, ...)
+        end
+    elseif remote:IsA("RemoteFunction") and not originalInvokeServer[remote] then
+        originalInvokeServer[remote] = remote.InvokeServer
+        remote.InvokeServer = function(self, ...)
+            if getgenv().EraFox_FreezeActive then
+                warn("[EraFox] Блокировка InvokeServer на", remote.Name, ...)
+                return nil
+            end
+            return originalInvokeServer[remote](self, ...)
+        end
+    end
+end
+
+-- Применяем ко всем уже найденным
+for _, remote in ipairs(remotes) do
+    applyFreezeToRemote(remote)
+end
+
+-- Следим за новыми ремоутами
+ReplicatedStorage.DescendantAdded:Connect(function(desc)
+    wait(0.1)
+    if desc:IsA("RemoteEvent") or desc:IsA("RemoteFunction") then
+        table.insert(remotes, desc)
+        applyFreezeToRemote(desc)
+    end
+end)
+
+-- GUI
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "EraFox_MM2"
+screenGui.ResetOnSpawn = false
+screenGui.Parent = PlayerGui
+
+local mainFrame = Instance.new("Frame")
+mainFrame.Size = UDim2.new(0, 200, 0, 100)
+mainFrame.Position = UDim2.new(0, 10, 0, 10)
+mainFrame.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+mainFrame.BackgroundTransparency = 0.1
+mainFrame.BorderSizePixel = 0
+mainFrame.Parent = screenGui
+
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, 0, 0, 30)
+title.Text = "EraFox Trade Freeze"
+title.TextColor3 = Color3.fromRGB(255, 255, 255)
+title.BackgroundTransparency = 1
+title.Parent = mainFrame
+
+local freezeBtn = Instance.new("TextButton")
+freezeBtn.Size = UDim2.new(0, 180, 0, 40)
+freezeBtn.Position = UDim2.new(0, 10, 0, 40)
+freezeBtn.Text = "❄️ АКТИВИРОВАТЬ ФРИЗ"
+freezeBtn.BackgroundColor3 = Color3.fromRGB(80, 80, 80)
+freezeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+freezeBtn.Parent = mainFrame
+
+local statusText = Instance.new("TextLabel")
+statusText.Size = UDim2.new(1, 0, 0, 20)
+statusText.Position = UDim2.new(0, 0, 0, 85)
+statusText.Text = "Статус: Выключен"
+statusText.TextColor3 = Color3.fromRGB(200, 200, 200)
+statusText.BackgroundTransparency = 1
+statusText.Parent = mainFrame
+
+freezeBtn.MouseButton1Click:Connect(function()
+    getgenv().EraFox_FreezeActive = not getgenv().EraFox_FreezeActive
+    if getgenv().EraFox_FreezeActive then
+        freezeBtn.Text = "🔥 ДЕАКТИВИРОВАТЬ ФРИЗ"
+        freezeBtn.BackgroundColor3 = Color3.fromRGB(200, 50, 50)
+        statusText.Text = "Статус: АКТИВЕН (ваши действия не уходят на сервер)"
+        statusText.TextColor3 = Color3.fromRGB(255, 100, 100)
+        print("[EraFox] Фриз включён. Теперь ваши нажатия Accept, добавление предметов не отправляются.")
+    else
+        freezeBtn.Text = "❄️ АКТИВИРОВАТЬ ФРИЗ"
+        freezeBtn.BackgroundColor3 = Color3.fromRGB(80, 80, 80)
+        statusText.Text = "Статус: Выключен"
+        statusText.TextColor3 = Color3.fromRGB(200, 200, 200)
+        print("[EraFox] Фриз выключен.")
+    end
+end)
+
+print("[EraFox] Скрипт загружен. Telegram: @erafox")
